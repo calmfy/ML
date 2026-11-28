@@ -1,0 +1,17 @@
+{
+  "full": {
+    "n_features": 21,
+    "rank": 17,
+    "condition_number_nonzero": 216.47774227109605
+  },
+  "fractions_without_Fe": {
+    "n_features": 13,
+    "rank": 13,
+    "condition_number_nonzero": 9.226946278431187
+  },
+  "physical": {
+    "n_features": 9,
+    "rank": 9,
+    "condition_number_nonzero": 10.344090805985457
+  }
+}

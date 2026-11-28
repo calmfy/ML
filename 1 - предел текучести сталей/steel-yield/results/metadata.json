@@ -1,0 +1,57 @@
+{
+  "config": {
+    "seed": 2026,
+    "outer_splits": 5,
+    "outer_repeats": 10,
+    "inner_splits": 5,
+    "n_bootstrap": 300,
+    "n_bootstrap_path": 200,
+    "n_random_holdouts": 10,
+    "holdout_quantile": 0.8,
+    "n_clusters": 5,
+    "radius": "radius_miracle_pm",
+    "n_jobs": 2,
+    "grids": {
+      "ridge": [
+        -5.0,
+        3.0,
+        25
+      ],
+      "lasso": [
+        -2.0,
+        2.0,
+        17
+      ],
+      "enet": [
+        -3.0,
+        1.0,
+        13
+      ],
+      "enet_l1_ratio": [
+        0.1,
+        0.5,
+        0.9
+      ],
+      "poly_degree": [
+        1,
+        2,
+        3
+      ],
+      "poly_ridge": [
+        -4.0,
+        2.0,
+        13
+      ]
+    }
+  },
+  "data_sha256": "473bc4957b2ea5e6465aef84bc29bb48ac34db27d69ea4ec5f508745c6fae252",
+  "elements_sha256": "e71594732c9fbd00f7a4c66905fa0c06de96235f3b2c5bdfd1dd5db1e27d5753",
+  "python": "3.13.18",
+  "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+  "packages": {
+    "numpy": "2.5.3",
+    "pandas": "3.0.5",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.9.1"
+  }
+}

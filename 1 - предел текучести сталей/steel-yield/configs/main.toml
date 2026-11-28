@@ -1,0 +1,20 @@
+seed = 2026
+outer_splits = 5
+outer_repeats = 10
+inner_splits = 5
+n_bootstrap = 300
+n_bootstrap_path = 200
+n_random_holdouts = 10
+holdout_quantile = 0.8
+n_clusters = 5
+radius = "radius_miracle_pm"
+n_jobs = 2
+
+[grids]
+# log10(alpha): начало, конец, число точек. Признаки стандартизованы, цель в МПа.
+ridge = [-5.0, 3.0, 25]
+lasso = [-2.0, 2.0, 17]
+enet = [-3.0, 1.0, 13]
+enet_l1_ratio = [0.1, 0.5, 0.9]
+poly_degree = [1, 2, 3]
+poly_ridge = [-4.0, 2.0, 13]

@@ -1,0 +1,10 @@
+hypothesis,model,primary,feature,expected_sign,share_positive,share_negative,verdict
+H1,physical,True,sqrt_x_Ti,1,1.0,0.0,поддержана
+H2,physical,True,sqrt_x_C,1,1.0,0.0,поддержана
+H3,physical,True,x_Co*x_Mo,1,0.9033333333333333,0.09666666666666666,не определена
+H4,physical,True,x_Cr,-1,0.08666666666666667,0.9133333333333333,не определена
+H5,ridge,True,std_radius,1,0.6333333333333333,0.36666666666666664,не определена
+H5,ols_full,False,std_radius,1,0.0,1.0,опровергнута
+H5,lasso,False,std_radius,1,0.12,0.21,не определена
+H5,enet,False,std_radius,1,0.6833333333333333,0.30666666666666664,не определена
+H5,"ridge, эмпирические радиусы",False,std_radius,1,0.6166666666666667,0.38333333333333336,не определена
