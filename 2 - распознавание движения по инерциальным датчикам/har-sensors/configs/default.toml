@@ -1,0 +1,15 @@
+# Основной эксперимент. Все параметры, влияющие на результат, лежат здесь.
+data_dir = "data/raw/UCI HAR Dataset"
+results_dir = "results"
+seed = 0
+n_repeats = 10
+n_repeats_variants = 5
+cv_folds = 5
+logreg_C = [0.001, 0.01, 0.1, 1.0, 10.0, 100.0]
+knn_k = [1, 3, 5, 10, 15, 25, 50]
+variant_logreg_C = [0.01, 0.1, 1.0, 10.0]
+variant_knn_k = [5, 15, 30]
+corr_threshold = 0.95
+pca_variance = 0.95
+n_permutations = 10
+n_bootstrap = 12

@@ -1,0 +1,12 @@
+# Быстрая проверка пайплайна (минуты -> секунды); числа для отчёта не годятся.
+data_dir = "data/raw/UCI HAR Dataset"
+results_dir = "results_smoke"
+n_repeats = 1
+n_repeats_variants = 1
+cv_folds = 3
+logreg_C = [0.1, 1.0]
+knn_k = [5, 15]
+variant_logreg_C = [1.0]
+variant_knn_k = [15]
+n_permutations = 2
+n_bootstrap = 3
