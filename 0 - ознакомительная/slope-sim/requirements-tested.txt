@@ -1,0 +1,7 @@
+# Версии из uv.lock, с которыми проект проверен (Python 3.13.14, Linux x86_64).
+numpy==2.5.5
+scipy==1.18.1
+matplotlib==3.11.2
+pytest==9.2.0
+ruff==0.17.6
+mypy==2.4.1

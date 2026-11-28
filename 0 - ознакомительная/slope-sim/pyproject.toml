@@ -22,6 +22,7 @@ pythonpath = ["src"]
 
 [tool.ruff]
 line-length = 90
+extend-exclude = ["audit"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "NPY"]

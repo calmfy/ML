@@ -5,10 +5,11 @@
 - `src/slope_sim/model.py` — уравнения движения и энергия
 - `src/slope_sim/solver.py` — интегрирование и события
 - `src/slope_sim/data.py`, `plot.py`, `run.py` — ввод-вывод и запуск
+- `audit/` — одноразовые скрипты аудита чужого проекта, не часть пакета
 - `tests/` — проверки; `configs/` — эксперименты; `results/` — не в Git
 
 ## Команды
-- Установка: `uv sync`
+- Установка: `uv sync --locked`
 - Тесты: `uv run pytest -q`
 - Стиль и типы: `uv run ruff format --check .`, `uv run ruff check .`, `uv run mypy`
 - Запуск: `uv run python -m slope_sim.run configs/bowl.toml`
