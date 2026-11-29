@@ -1,0 +1,101 @@
+{
+  "config": {
+    "n_outer": 5,
+    "n_inner": 4,
+    "repeats": [
+      0,
+      1
+    ],
+    "split_types": [
+      "record",
+      "mix"
+    ],
+    "feature_sets": [
+      "raw",
+      "log_age",
+      "wb",
+      "physical"
+    ],
+    "n_jobs": 2,
+    "ridge": {
+      "alpha_log10_min": -4.0,
+      "alpha_log10_max": 3.0,
+      "n_alpha": 15
+    },
+    "mlp": {
+      "widths": [
+        4,
+        8,
+        16,
+        32
+      ],
+      "alphas": [
+        0.001,
+        0.01,
+        0.1,
+        0.3,
+        1.0,
+        3.0
+      ],
+      "max_iter": 3000
+    },
+    "late": {
+      "train_max": [
+        100,
+        56,
+        28
+      ],
+      "n_init": 10
+    },
+    "trend": {
+      "n_init": 10,
+      "age_grid_points": 120,
+      "tolerance": 0.5,
+      "water_delta": 15.0,
+      "water_age": 28
+    },
+    "wide": {
+      "widths": [
+        64,
+        128
+      ],
+      "alphas": [
+        0.1,
+        0.3,
+        1.0,
+        3.0
+      ]
+    },
+    "l2": {
+      "alphas": [
+        0.0001,
+        0.001,
+        0.01,
+        0.1,
+        0.3,
+        1.0,
+        3.0,
+        10.0
+      ],
+      "n_init": 5
+    }
+  },
+  "data_sha256": "710076c66b9ca3f8050e7942f3dcbdbe04013534daeb0077ffd3079a52d8e0c4",
+  "config_sha256": "214b40be10ea04d5d0e796758cd8b820262e3225a3d9f1a17eaa252c6eb4dc7f",
+  "python": "3.13.18",
+  "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+  "packages": {
+    "numpy": "2.5.3",
+    "pandas": "3.0.5",
+    "scikit-learn": "1.9.1",
+    "joblib": "1.6.0",
+    "xlrd": "2.0.2"
+  },
+  "stage_seconds": {
+    "late": 202,
+    "trend": 88,
+    "l2": 55,
+    "wide": 51,
+    "cv": 1008
+  }
+}
