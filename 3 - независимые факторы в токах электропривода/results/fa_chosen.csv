@@ -1,0 +1,3 @@
+scaler,n_factors,n_rows,n_heywood,median_communality,converged
+standard,24,2000,31,0.9998020216692585,True
+quantile,24,2000,24,0.9952529766906802,True

@@ -1,0 +1,76 @@
+{
+  "config": {
+    "n_train": 6000,
+    "n_test": 2000,
+    "n_fa": 2000,
+    "n_tsne": 990,
+    "n_cluster": 1199,
+    "n_repeats": 10,
+    "seed": 0,
+    "scalers": [
+      "standard",
+      "robust",
+      "asinh",
+      "quantile"
+    ],
+    "probe_components": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      8,
+      10,
+      11,
+      12,
+      15,
+      18,
+      20,
+      25,
+      30,
+      35,
+      40,
+      44,
+      48
+    ],
+    "variance_levels": [
+      0.9,
+      0.95,
+      0.99
+    ],
+    "fa": {
+      "max_factors": 24,
+      "n_stability": 20
+    },
+    "tsne": {
+      "perplexities": [
+        5,
+        30,
+        50
+      ],
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "main_perplexity": 30
+    },
+    "cluster": {
+      "k_min": 2,
+      "k_max": 25,
+      "n_init": 20,
+      "n_stability": 20
+    }
+  },
+  "data_sha256": "366b8c5c564a5a4d07600db9180d2871f51489104b554f6320781514059f35a9",
+  "config_sha256": "bb34af55825ddeef99f4ff1dc8259272a80ca47ba61c342d248743bbf132e4e5",
+  "python": "3.13.18",
+  "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+  "packages": {
+    "numpy": "2.5.3",
+    "pandas": "3.0.5",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.9.1"
+  }
+}

@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+# Файл данных большой и скачивается отдельно (см. data/raw/README.md).
+data/raw/*.txt

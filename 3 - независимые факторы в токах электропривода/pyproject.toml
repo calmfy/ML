@@ -1,0 +1,30 @@
+[project]
+name = "drive-factors"
+version = "0.1.0"
+description = "PCA, FA, t-SNE и KMeans для токов электропривода (вариант 21)"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "matplotlib>=3.11",
+    "numpy>=2.5",
+    "pandas>=3.0",
+    "scikit-learn>=1.9",
+    "scipy>=1.18",
+]
+
+[dependency-groups]
+dev = ["pytest>=9", "ruff>=0.16"]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
