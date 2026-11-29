@@ -1,0 +1,29 @@
+{
+  "source": "synthetic",
+  "joints": {
+    "1": {
+      "tau": 0.09062,
+      "vmax": 4.00667,
+      "load_derate": 0.0,
+      "deadband_rad": 0.005,
+      "rmse_model_deg": 0.76211,
+      "rmse_naive_deg": 6.15724
+    },
+    "2": {
+      "tau": 0.08168,
+      "vmax": 4.10083,
+      "load_derate": 0.0,
+      "deadband_rad": 0.005,
+      "rmse_model_deg": 2.98253,
+      "rmse_naive_deg": 22.36472
+    },
+    "3": {
+      "tau": 0.08039,
+      "vmax": 4.5,
+      "load_derate": 0.5,
+      "deadband_rad": 0.005,
+      "rmse_model_deg": 0.25374,
+      "rmse_naive_deg": 1.88238
+    }
+  }
+}

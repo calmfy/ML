@@ -1,0 +1,21 @@
+{
+  "data_source": "synthetic",
+  "n_features": 27,
+  "rows": {
+    "train": 33600,
+    "val": 7200,
+    "test": 7200
+  },
+  "rmse_deg_test": {
+    "linear": [
+      0.245,
+      2.267,
+      2.989
+    ],
+    "mlp": [
+      0.513,
+      2.033,
+      2.319
+    ]
+  }
+}
