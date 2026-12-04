@@ -9,7 +9,16 @@ import tomllib
 from importlib.metadata import version
 from pathlib import Path
 
-from concrete_strength import cv_stage, data, late_stage, trend_stage
+from concrete_strength import (
+    age_stage,
+    arch_stage,
+    cluster_stage,
+    compare_stage,
+    cv_stage,
+    data,
+    late_stage,
+    trend_stage,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 STAGES = {
@@ -18,6 +27,10 @@ STAGES = {
     "l2": trend_stage.l2_path,
     "wide": trend_stage.wide,
     "cv": cv_stage.run,
+    "compare": compare_stage.run,
+    "arch": arch_stage.run,
+    "cluster": cluster_stage.run,
+    "age": age_stage.run,
 }
 
 
@@ -30,7 +43,13 @@ def main(argv=None):
     cfg = tomllib.loads(args.config.read_text(encoding="utf-8"))
     args.out.mkdir(parents=True, exist_ok=True)
     d = data.load()
-    seconds = {}
+    meta_path = args.out / "metadata.json"
+    # Время этапов, запущенных раньше, сохраняется при запуске одного этапа.
+    seconds = (
+        json.loads(meta_path.read_text()).get("stage_seconds", {})
+        if meta_path.exists()
+        else {}
+    )
     for name in STAGES if args.stage == "all" else [args.stage]:
         print(f"Этап: {name}", flush=True)
         start = time.monotonic()
@@ -44,11 +63,12 @@ def main(argv=None):
         "python": platform.python_version(),
         "platform": platform.platform(),
         "packages": {
-            n: version(n) for n in ("numpy", "pandas", "scikit-learn", "joblib", "xlrd")
+            n: version(n)
+            for n in ("numpy", "pandas", "scikit-learn", "scipy", "joblib", "xlrd")
         },
         "stage_seconds": seconds,
     }
-    (args.out / "metadata.json").write_text(json.dumps(meta, indent=2))
+    meta_path.write_text(json.dumps(meta, indent=2))
     print("Готово", flush=True)
 
 

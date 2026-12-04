@@ -4,13 +4,17 @@ import matplotlib
 
 matplotlib.use("Agg")
 
+import json  # noqa: E402
+
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.ticker import FixedLocator, NullLocator  # noqa: E402
+from scipy.cluster.hierarchy import dendrogram, linkage  # noqa: E402
+from sklearn.decomposition import PCA  # noqa: E402
 
-from concrete_strength import data, models, trend_stage  # noqa: E402
+from concrete_strength import cluster_stage, data, models, trend_stage  # noqa: E402
 from concrete_strength.run import ROOT  # noqa: E402
 
 RES, FIG = ROOT / "results", ROOT / "report" / "figures"
@@ -18,6 +22,15 @@ RES, FIG = ROOT / "results", ROOT / "report" / "figures"
 COLOR = {"mlp": "#257de0", "ridge": "#f47230"}
 MARKER = {"mlp": "o", "ridge": "s"}
 NAME = {"mlp": "MLP", "ridge": "Ridge"}
+# Модели сравнения на отложенной выборке.
+COMPARE_COLOR = {
+    "ridge": "#f47230", "tree": "#8a5fb0", "forest": "#3f9b5b", "boost": "#c9a227",
+    "mlp": "#257de0", "mlp_deep": "#0d366b",
+}  # fmt: skip
+COMPARE_NAME = {
+    "ridge": "Ridge", "tree": "дерево", "forest": "лес", "boost": "бустинг",
+    "mlp": "MLP, 1 слой", "mlp_deep": "MLP, подбор",
+}  # fmt: skip
 GREY, INK = "#8a8a8a", "#191919"
 WIDTH_RAMP = ["#9ec5f4", "#5598e7", "#256abf", "#0d366b"]
 FEATURES = {
@@ -351,6 +364,248 @@ def trend_checks(d):
     save(fig, "08_trends.png")
 
 
+def compare_models():
+    """Ошибка на проверочных блоках и на отложенной части для каждой модели."""
+    s = read("compare_scores")
+    per = s.groupby(["split", "holdout", "model"])[["val_rmse", "test_rmse"]].median()
+    titles = {"record": "Стратификация по возрасту", "mix": "Новые составы"}
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4), layout="constrained", sharey=True)
+    for ax, (split, title) in zip(axes, titles.items(), strict=True):
+        base = per.loc[(split, slice(None), "mean"), "test_rmse"].mean()
+        for position, model in enumerate(COMPARE_COLOR):
+            for holdout, row in per.loc[split].xs(model, level="model").iterrows():
+                x = position + 0.12 * (holdout - 0.5)
+                ax.plot(
+                    [x, x], [row.val_rmse, row.test_rmse], color=GREY, linewidth=0.8
+                )
+                ax.scatter(
+                    x, row.val_rmse, facecolor="white", edgecolor=COMPARE_COLOR[model],
+                    s=34, zorder=3,
+                )  # fmt: skip
+                ax.scatter(x, row.test_rmse, color=COMPARE_COLOR[model], s=34, zorder=4)
+        ax.set_title(f"{title} (прогноз средним: {base:.1f} МПа)")
+        ax.set_xticks(range(len(COMPARE_NAME)), COMPARE_NAME.values(), fontsize=8)
+    fitted = per[per.index.get_level_values("model") != "mean"]
+    axes[0].set_ylim(0, 1.1 * fitted.max().max())
+    axes[0].set_ylabel("RMSE, МПа")
+    handles = [
+        Line2D([], [], color=GREY, marker="o", markerfacecolor="white",
+               linestyle="none", label="проверочные блоки (выбор)"),
+        Line2D([], [], color=GREY, marker="o", linestyle="none",
+               label="отложенная часть (оценка)"),
+    ]  # fmt: skip
+    axes[0].legend(handles=handles, loc="upper right")
+    save(fig, "09_compare.png")
+
+
+def architectures():
+    a = read("compare_arch")
+    valid = a.groupby(["split", "holdout", "layers", "activation"]).val_rmse.first()
+    test = a.groupby(["split", "holdout", "layers", "activation"]).test_rmse.median()
+    frame = (
+        pd.DataFrame({"val": valid, "test": test})
+        .groupby(["split", "layers", "activation"])
+        .mean()
+    )
+    order = (
+        frame.loc["mix"].val.groupby("layers").min().sort_values(ascending=False).index
+    )
+    labels = ["-".join(map(str, json.loads(text))) for text in order]
+    colors = {"tanh": "#257de0", "relu": "#c04a8c"}
+    markers = {"tanh": "o", "relu": "s"}
+    titles = {"record": "Стратификация по возрасту", "mix": "Новые составы"}
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.6), layout="constrained", sharey=True)
+    for ax, (split, title) in zip(axes, titles.items(), strict=True):
+        for position, layers in enumerate(order):
+            for activation in colors:
+                row = frame.loc[(split, layers, activation)]
+                ax.plot(
+                    [row.val, row.test], [position] * 2, color=GREY, linewidth=0.7,
+                    zorder=1,
+                )  # fmt: skip
+                ax.scatter(
+                    row.val, position, facecolor="white", edgecolor=colors[activation],
+                    marker=markers[activation], s=30, zorder=3,
+                )  # fmt: skip
+                ax.scatter(
+                    row.test, position, color=colors[activation],
+                    marker=markers[activation], s=34, zorder=4,
+                )  # fmt: skip
+        ax.set(title=title, xlabel="RMSE, МПа")
+    axes[0].set_yticks(range(len(labels)), labels)
+    axes[0].set_ylabel("слои (нейроны); сверху лучшие по проверке на новых составах")
+    handles = [
+        Line2D([], [], color=colors[k], marker=markers[k], linestyle="none", label=k)
+        for k in colors
+    ] + [
+        Line2D([], [], color=GREY, marker="o", markerfacecolor="white",
+               linestyle="none", label="проверка"),
+        Line2D([], [], color=GREY, marker="o", linestyle="none", label="тест"),
+    ]  # fmt: skip
+    fig.legend(handles=handles, loc="outside upper center", ncols=4)
+    save(fig, "10_architectures.png")
+
+
+def nested_architectures():
+    """Подбор архитектуры во вложенной проверке на новых составах (10 блоков)."""
+    a = read("arch_cv_scores")
+    block = a.groupby(["group", "name", "repeat", "fold"], as_index=False).agg(
+        rmse=("rmse", "mean"), inner=("inner_rmse", "first")
+    )
+    ridge = read("cv_scores")
+    ridge = ridge[(ridge.split == "mix") & (ridge.features == "physical")]
+    ridge = ridge[ridge.model == "ridge"].rmse.to_numpy()
+    groups = [
+        ("Ridge", ridge, COMPARE_COLOR["ridge"]),
+        ("MLP, 1 слой, tanh\n(основная проверка)", None, COMPARE_COLOR["mlp"]),
+        ("подбор: вся сетка", "all", COMPARE_COLOR["mlp_deep"]),
+        ("подбор: 1 слой", "one_layer", COMPARE_COLOR["mlp_deep"]),
+        ("подбор: 2–3 слоя", "multi_layer", COMPARE_COLOR["mlp_deep"]),
+        ("подбор: только tanh", "tanh", "#257de0"),
+        ("подбор: только ReLU", "relu", "#c04a8c"),
+    ]
+    fig, (left, right) = plt.subplots(
+        1,
+        2,
+        figsize=(11.5, 4.8),
+        layout="constrained",
+        gridspec_kw={"width_ratios": [1.15, 1]},
+    )
+    rng = np.random.default_rng(0)
+    for position, (_, source, color) in enumerate(groups):
+        if source is None:
+            values = block[block.name == "mlp_tanh_1"].rmse.to_numpy()
+        elif isinstance(source, str):
+            values = block[
+                (block.group == "selected") & (block.name == source)
+            ].rmse.to_numpy()
+        else:
+            values = source
+        left.scatter(
+            position + rng.uniform(-0.12, 0.12, len(values)), values, color=color,
+            alpha=0.55, s=22, zorder=3,
+        )  # fmt: skip
+        left.hlines(
+            values.mean(), position - 0.3, position + 0.3, color=INK, linewidth=2
+        )
+    left.set_xticks(range(len(groups)), [g[0] for g in groups], rotation=30, ha="right")
+    left.set(
+        ylabel="RMSE на внешнем блоке, МПа", title="Новые составы: 10 внешних блоков"
+    )
+    arch = (
+        block[block.group == "architecture"]
+        .groupby("name")
+        .agg(inner=("inner", "mean"), test=("rmse", "mean"))
+    )
+    colors = {"tanh": "#257de0", "relu": "#c04a8c"}
+    marks = {1: "o", 2: "s", 3: "^"}
+    for name, row in arch.iterrows():
+        layers, activation = name.split("|")
+        right.scatter(
+            row.inner, row.test, color=colors[activation],
+            marker=marks[len(layers.split("-"))], s=46, zorder=3,
+        )  # fmt: skip
+    low, high = arch.to_numpy().min() - 0.1, arch.to_numpy().max() + 0.1
+    right.plot([low, high], [low, high], color=GREY, linewidth=0.8, zorder=1)
+    handles = [
+        Line2D([], [], color=colors[k], marker="o", linestyle="none", label=k)
+        for k in colors
+    ] + [
+        Line2D([], [], color=GREY, marker=marks[n], linestyle="none", label=f"{n} сл.")
+        for n in marks
+    ]  # fmt: skip
+    right.legend(handles=handles, ncols=2, loc="upper left")
+    right.set(
+        xlabel="RMSE внутренней проверки (среднее по 10 блокам), МПа",
+        ylabel="RMSE на внешнем блоке (среднее по 10 блокам), МПа",
+        title="18 архитектур: проверка и тест",
+    )
+    save(fig, "13_arch_cv.png")
+
+
+def clusters(d):
+    c = pd.read_csv(RES / "clusters.csv", index_col="mix")
+    recipe, Z = cluster_stage.standardized(d)
+    plane = PCA(2, random_state=0).fit(Z)
+    xy = plane.transform(Z)
+    fig, axes = plt.subplots(2, 2, figsize=(11, 8), layout="constrained")
+    palette = plt.get_cmap("tab10")
+    panels = {"kmeans": "KMeans", "ward": "Ward", "dbscan": "DBSCAN"}
+    for ax, (column, title) in zip(axes.flat, panels.items(), strict=False):
+        labels = c[column].to_numpy()
+        for label in np.unique(labels):
+            keep = labels == label
+            noise = label == -1
+            ax.scatter(
+                xy[keep, 0], xy[keep, 1], s=14, alpha=0.8,
+                color=GREY if noise else palette(label % 10),
+                marker="x" if noise else "o",
+            )  # fmt: skip
+        ax.set_title(title + (" (× — шум)" if column == "dbscan" else ""))
+        ax.set_xlabel(f"PC1 ({100 * plane.explained_variance_ratio_[0]:.0f} %)")
+        ax.set_ylabel(f"PC2 ({100 * plane.explained_variance_ratio_[1]:.0f} %)")
+    k = c.ward.nunique()
+    tree = linkage(Z, method="ward")
+    dendrogram(
+        tree, truncate_mode="lastp", p=k, ax=axes[1, 1], color_threshold=0,
+        above_threshold_color=INK, show_leaf_counts=True,
+    )  # fmt: skip
+    axes[1, 1].set(title=f"Дендрограмма Ward ({k} верхних ветвей)", ylabel="расстояние")
+    axes[1, 1].set_xlabel("ветвь (число составов)")
+    save(fig, "11_clusters.png")
+
+
+def age_laws():
+    observed = read("age_observed")
+    curves = read("age_models")
+    laws = read("age_laws")
+    fig, axes = plt.subplots(
+        1,
+        2,
+        figsize=(11.5, 4.2),
+        layout="constrained",
+        gridspec_kw={"width_ratios": [2, 1]},
+    )
+    ax = axes[0]
+    rows = {
+        ("physical", "ridge"): (COLOR["ridge"], "Ridge, физические"),
+        ("physical", "mlp"): (COLOR["mlp"], "MLP, физические"),
+        ("raw", "mlp"): ("#7aa6d8", "MLP, исходные"),
+    }
+    for (features, model), (color, label) in rows.items():
+        part = curves[(curves.features == features) & (curves.model == model)]
+        by_age = part.groupby("age")["median"]
+        ax.plot(by_age.median().index, by_age.median(), color=color, label=label)
+        if model == "mlp":
+            ax.fill_between(
+                by_age.min().index, by_age.min(), by_age.max(), color=color, alpha=0.15,
+                linewidth=0,
+            )  # fmt: skip
+    keep = observed.n_mixes >= 10
+    ax.errorbar(
+        observed.age[keep], observed["median"][keep],
+        yerr=[
+            (observed["median"] - observed.q25)[keep],
+            (observed.q75 - observed["median"])[keep],
+        ],
+        fmt="o", color=INK, capsize=3, label="измерено: медиана и квартили",
+    )  # fmt: skip
+    ax.axhline(1, color=GREY, linewidth=0.7)
+    age_axis(ax)
+    ax.set(
+        xlabel="возраст, сутки (лог. шкала)",
+        ylabel="прочность / прочность на 28 сутках",
+    )
+    ax.legend(loc="upper left")
+    law_names = {"log": "a + b·ln t", "saturation": "S∞·t/(t+k)", "power": "a·tᵇ"}
+    values = [laws[laws.law == name].rmse.dropna() for name in law_names]
+    axes[1].boxplot(values, tick_labels=list(law_names.values()), showfliers=False)
+    axes[1].set(
+        title="Подгонка по составам", ylabel="RMSE по измеренным возрастам, МПа"
+    )
+    save(fig, "12_age_law.png")
+
+
 def main():
     FIG.mkdir(parents=True, exist_ok=True)
     d = data.load()
@@ -362,6 +617,11 @@ def main():
     regularisation()
     late_ages(d)
     trend_checks(d)
+    compare_models()
+    architectures()
+    nested_architectures()
+    clusters(d)
+    age_laws()
     print(f"Готово: {FIG}")
 
 

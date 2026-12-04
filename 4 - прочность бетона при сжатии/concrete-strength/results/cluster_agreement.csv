@@ -1,0 +1,4 @@
+a,b,ari
+kmeans,ward,0.7634830092006805
+kmeans,dbscan,0.38960067817868216
+ward,dbscan,0.4165624171787656
