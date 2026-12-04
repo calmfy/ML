@@ -24,6 +24,9 @@ def tune_and_score(
     seed: int,
     corr_threshold: float = 0.95,
     pca_variance: float = 0.95,
+    grids: dict[str, tuple] | None = None,
+    n_estimators: int = 100,
+    max_iter: int = 100,
 ) -> dict[str, Any]:
     """Подбор по CV на train (схема CV соответствует схеме разбиения), оценка на test.
 
@@ -32,9 +35,16 @@ def tune_and_score(
     folds = cv_splits(scheme, split.y_train, split.g_train, n_folds, seed)
     with tempfile.TemporaryDirectory() as cache:  # кэш PCA/фильтра между значениями C и k
         pipe = build_pipeline(
-            model, variant, corr_threshold, pca_variance, Memory(cache, verbose=0)
+            model,
+            variant,
+            corr_threshold,
+            pca_variance,
+            Memory(cache, verbose=0),
+            random_state=seed,
+            n_estimators=n_estimators,
+            max_iter=max_iter,
         )
-        search = GridSearchCV(pipe, param_grid(model, C, k), cv=folds, scoring="accuracy")
+        search = GridSearchCV(pipe, param_grid(model, C, k, grids), cv=folds, scoring="accuracy")
         search.fit(split.X_train, split.y_train)
         y_pred = search.predict(split.X_test)
         n_out = int(search.best_estimator_[:-1].transform(split.X_test[:1]).shape[1])

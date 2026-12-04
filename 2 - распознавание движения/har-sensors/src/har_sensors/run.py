@@ -13,13 +13,19 @@ from har_sensors import experiments
 from har_sensors.config import load_config
 from har_sensors.data import data_checksums, load_har
 
-STAGES = ("main", "variants", "interpret", "plots", "all")
+STAGES = ("main", "variants", "interpret", "models", "plots", "all")
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", choices=STAGES)
     parser.add_argument("--config", type=Path, default=Path("configs/default.toml"))
+    parser.add_argument(
+        "--max-seconds",
+        type=float,
+        default=None,
+        help="мягкий лимит времени этапа models (потом можно продолжить повторным запуском)",
+    )
     args = parser.parse_args(argv)
 
     cfg = load_config(args.config)
@@ -28,7 +34,11 @@ def main(argv: list[str] | None = None) -> None:
     ds = load_har(root)
 
     timings: dict[str, float] = {}
-    stages = ("main", "variants", "interpret", "plots") if args.stage == "all" else (args.stage,)
+    stages = (
+        ("main", "variants", "interpret", "models", "plots")
+        if args.stage == "all"
+        else (args.stage,)
+    )
     for stage in stages:
         t0 = time.time()
         if stage == "main":
@@ -37,6 +47,8 @@ def main(argv: list[str] | None = None) -> None:
             experiments.stage_variants(cfg, ds, out)
         elif stage == "interpret":
             experiments.stage_interpret(cfg, ds, out)
+        elif stage == "models":
+            experiments.stage_models(cfg, ds, out, args.max_seconds)
         else:
             from har_sensors import plots, report
 
@@ -48,6 +60,7 @@ def main(argv: list[str] | None = None) -> None:
         ("main", "main.json"),
         ("variants", "variants.json"),
         ("interpret", "interpret.json"),
+        ("models", "models.json"),
     ):
         if stage not in timings and (out / name).exists():  # время, записанное самим этапом
             seconds = experiments.load_json(out / name).get("seconds")

@@ -86,3 +86,60 @@ def test_test_labels_do_not_influence_tuning(ds):
         assert a["best_params"] == b["best_params"]
         assert a["cv_accuracy"] == b["cv_accuracy"]
         assert a["test_accuracy"] != b["test_accuracy"]
+
+
+TREE_KW = dict(
+    C=(1.0,),
+    k=(3,),
+    n_folds=3,
+    seed=0,
+    grids={
+        "tree_max_depth": (2, 6),
+        "tree_min_samples_leaf": (1,),
+        "rf_max_features": (0.3,),
+        "rf_min_samples_leaf": (1,),
+        "hgb_learning_rate": (0.2,),
+        "hgb_max_depth": (3,),
+    },
+    n_estimators=10,
+    max_iter=5,
+)
+
+
+def test_tree_models_pipeline_structure_and_variants():
+    for model in ("tree", "rf", "hgb"):
+        names = [n for n, _ in build_pipeline(model).steps]
+        assert names == ["scaler", "clf"]
+        with pytest.raises(ValueError):
+            build_pipeline(model, "pca")  # только полный набор признаков
+        with pytest.raises(ValueError):
+            param_grid(model, (1.0,), (1,))  # без сеток нельзя
+
+
+@pytest.mark.parametrize("model", ["tree", "rf", "hgb"])
+def test_tune_and_score_tree_models(ds, model):
+    sp = official_split(ds)
+    for scheme in ("subject", "window"):
+        res = tune_and_score(sp, scheme, model, **TREE_KW)
+        assert len(res["y_pred"]) == len(sp.y_test)
+        assert res["test_accuracy"] > 0.5
+        assert res["n_features_used"] == ds.n_features
+
+
+@pytest.mark.parametrize("model", ["tree", "rf", "hgb"])
+def test_test_labels_do_not_influence_tree_tuning(ds, model):
+    from dataclasses import replace
+
+    sp = official_split(ds)
+    shuffled = replace(sp, y_test=np.random.default_rng(0).permutation(sp.y_test))
+    a = tune_and_score(sp, "subject", model, **TREE_KW)
+    b = tune_and_score(shuffled, "subject", model, **TREE_KW)
+    assert a["best_params"] == b["best_params"]
+    assert a["cv_accuracy"] == b["cv_accuracy"]
+
+
+def test_tree_models_are_reproducible_by_seed(ds):
+    sp = official_split(ds)
+    a = tune_and_score(sp, "window", "rf", **TREE_KW)
+    b = tune_and_score(sp, "window", "rf", **TREE_KW)
+    np.testing.assert_array_equal(a["y_pred"], b["y_pred"])

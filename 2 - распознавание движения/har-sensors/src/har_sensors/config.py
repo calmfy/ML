@@ -22,6 +22,16 @@ class Config:
     pca_variance: float = 0.95  # доля сохраняемой дисперсии в PCA
     n_permutations: int = 10
     n_bootstrap: int = 12  # бутстрэп испытуемых для устойчивости коэффициентов
+    # Дерево, случайный лес, бустинг: те же схемы разбиения и CV, что и у logreg/kNN.
+    n_repeats_models: int = 3  # повторов (те же seed, что в main) для tree/rf/hgb
+    tree_max_depth: tuple[int, ...] = (3, 5, 8, 12)
+    tree_min_samples_leaf: tuple[int, ...] = (1, 10)
+    rf_n_estimators: int = 100
+    rf_max_features: tuple[float, ...] = (0.04, 0.12)  # доля признаков (sqrt(561) ~ 0.042)
+    rf_min_samples_leaf: tuple[int, ...] = (1, 5)
+    hgb_learning_rate: tuple[float, ...] = (0.1, 0.2)
+    hgb_max_depth: tuple[int, ...] = (3, 6)
+    hgb_max_iter: int = 100
 
     def __post_init__(self) -> None:
         if min(self.n_repeats, self.n_repeats_variants, self.n_permutations) < 1:
@@ -30,6 +40,16 @@ class Config:
             raise ValueError("n_bootstrap и cv_folds должны быть >= 2")
         if self.n_repeats_variants > self.n_repeats:
             raise ValueError("n_repeats_variants не может превышать n_repeats")
+        if self.n_repeats_models < 1:
+            raise ValueError("n_repeats_models должно быть >= 1")
+        if self.rf_n_estimators < 1 or self.hgb_max_iter < 1:
+            raise ValueError("rf_n_estimators и hgb_max_iter должны быть >= 1")
+        if min(self.tree_max_depth + self.tree_min_samples_leaf + self.hgb_max_depth) < 1:
+            raise ValueError("глубины и min_samples_leaf должны быть >= 1")
+        if min(self.rf_min_samples_leaf) < 1 or min(self.hgb_learning_rate) <= 0:
+            raise ValueError("rf_min_samples_leaf >= 1, hgb_learning_rate > 0")
+        if not all(0 < f <= 1 for f in self.rf_max_features):
+            raise ValueError("rf_max_features: доли признаков должны лежать в (0, 1]")
         if min(self.logreg_C + self.variant_logreg_C) <= 0:
             raise ValueError("C должно быть > 0")
         if min(self.knn_k + self.variant_knn_k) < 1:

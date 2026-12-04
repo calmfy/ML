@@ -13,3 +13,14 @@ corr_threshold = 0.95
 pca_variance = 0.95
 n_permutations = 10
 n_bootstrap = 12
+
+# Дерево, случайный лес, бустинг (этап models): те же разбиения и CV, что у logreg/kNN.
+n_repeats_models = 3
+tree_max_depth = [3, 5, 8, 12]
+tree_min_samples_leaf = [1, 10]
+rf_n_estimators = 100
+rf_max_features = [0.04, 0.12]
+rf_min_samples_leaf = [1, 5]
+hgb_learning_rate = [0.1, 0.2]
+hgb_max_depth = [3, 6]
+hgb_max_iter = 100

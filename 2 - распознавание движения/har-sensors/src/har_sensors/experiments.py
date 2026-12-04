@@ -13,7 +13,7 @@ from har_sensors import analysis
 from har_sensors.config import Config
 from har_sensors.data import CLASS_IDS, Dataset, group_indices
 from har_sensors.evaluate import tune_and_score
-from har_sensors.models import MODELS, VARIANTS
+from har_sensors.models import MODELS, TREE_MODELS, VARIANTS
 from har_sensors.splits import (
     Split,
     official_split,
@@ -67,6 +67,20 @@ def _fit_all(
             pca_variance=cfg.pca_variance,
         )
     return out
+
+
+def _grids(cfg: Config) -> dict[str, tuple]:
+    return {
+        k: getattr(cfg, k)
+        for k in (
+            "tree_max_depth",
+            "tree_min_samples_leaf",
+            "rf_max_features",
+            "rf_min_samples_leaf",
+            "hgb_learning_rate",
+            "hgb_max_depth",
+        )
+    }
 
 
 def _strip(result: dict[str, Any]) -> dict[str, Any]:
@@ -295,4 +309,128 @@ def stage_interpret(cfg: Config, ds: Dataset, out: Path) -> dict[str, Any]:
     res["classes"] = list(CLASS_IDS)
     res["seconds"] = time.time() - t0
     save_json(out / "interpret.json", res)
+    return res
+
+
+_DEFAULT_SECONDS = {"tree": 60.0, "rf": 150.0, "hgb": 250.0}  # оценка до первого замера
+
+
+def stage_models(
+    cfg: Config, ds: Dataset, out: Path, max_seconds: float | None = None
+) -> dict[str, Any]:
+    """Дерево, случайный лес и бустинг с подбором гиперпараметров.
+
+    Те же разбиения (готовое 21/9; случайные по людям и по окнам с теми же seed, что в
+    stage_main, первые n_repeats_models повторов) и те же схемы CV, что у logreg/kNN.
+    Результат пишется после каждой пары (разбиение, модель), поэтому этап можно
+    прерывать и продолжать; max_seconds — мягкий лимит времени одного запуска.
+    """
+    t0 = time.time()
+    path = out / "models.json"
+    cfg_json = _jsonable(asdict(cfg))
+    res: dict[str, Any] | None = None
+    if path.exists():
+        prev = load_json(path)
+        if prev.get("config") == cfg_json:
+            res = prev
+    if res is None:
+        res = {
+            "config": cfg_json,
+            "official": {},
+            "subject_repeats": [],
+            "window_repeats": [],
+            "job_seconds": {},
+        }
+    pred_path = out / "official_predictions_models.npz"
+    split_off = official_split(ds)
+    preds: dict[str, np.ndarray] = {}
+    if pred_path.exists():
+        with np.load(pred_path) as z:
+            preds = {m: z[m] for m in TREE_MODELS if m in z.files}
+
+    jobs: list[tuple[str, int | None, str]] = [("official", None, m) for m in TREE_MODELS]
+    for rep in range(cfg.n_repeats_models):
+        jobs += [("subject_repeats", rep, m) for m in TREE_MODELS]
+        jobs += [("window_repeats", rep, m) for m in TREE_MODELS]
+    makers = {"subject_repeats": random_subject_split, "window_repeats": random_window_split}
+    schemes = {"official": "subject", "subject_repeats": "subject", "window_repeats": "window"}
+
+    def done(kind: str, r: int | None, model: str) -> bool:
+        if kind == "official" or r is None:
+            return model in res["official"] and model in preds
+        return r < len(res[kind]) and model in res[kind][r]
+
+    stopped = False
+    for kind, r, model in jobs:
+        if done(kind, r, model):
+            continue
+        est = max(
+            [v for k, v in res["job_seconds"].items() if k.endswith(f"|{model}")]
+            or [_DEFAULT_SECONDS[model]]
+        )
+        if max_seconds is not None and time.time() - t0 + est > max_seconds:
+            stopped = True
+            break
+        t1 = time.time()
+        if kind == "official":
+            split, seed = split_off, cfg.seed
+        else:
+            seed = cfg.seed + int(r)  # type: ignore[arg-type]
+            split = makers[kind](ds, seed)
+        out_m = tune_and_score(
+            split,
+            schemes[kind],
+            model,
+            C=cfg.logreg_C,
+            k=cfg.knn_k,
+            n_folds=cfg.cv_folds,
+            seed=seed,
+            grids=_grids(cfg),
+            n_estimators=cfg.rf_n_estimators,
+            max_iter=cfg.hgb_max_iter,
+        )
+        y_pred = out_m.pop("y_pred")
+        if kind == "official":
+            res["official"][model] = out_m
+            preds[model] = y_pred
+            arrays: dict[str, np.ndarray] = {
+                "y_true": split.y_test,
+                "subjects": split.g_test,
+                **preds,
+            }
+            np.savez(pred_path, **arrays)  # type: ignore[arg-type]
+        else:
+            while len(res[kind]) <= r:  # type: ignore[operator]
+                res[kind].append(
+                    {
+                        "seed": cfg.seed + len(res[kind]),
+                        "n_test_windows": len(split.y_test),
+                        "test_subjects": sorted(np.unique(split.g_test).tolist()),
+                    }
+                )
+            res[kind][r][model] = out_m
+        sec = time.time() - t1
+        res["job_seconds"][f"{kind}|{r}|{model}"] = sec
+        save_json(path, res)
+        print(
+            f"models: {kind} #{r} {model}: test {out_m['test_accuracy']:.4f}, {sec:.0f} с",
+            flush=True,
+        )
+
+    finished = not stopped and all(done(k, r, m) for k, r, m in jobs)
+    if finished and "official_analysis" not in res:
+        with np.load(pred_path) as z:
+            yt, subj = z["y_true"], z["subjects"]
+        cm = {m: analysis.normalized_confusion(yt, preds[m]) for m in TREE_MODELS}
+        res["official_analysis"] = {
+            "confusion_normalized": {m: cm[m].tolist() for m in TREE_MODELS},
+            "top_confusions": {m: analysis.top_confusions(cm[m]) for m in TREE_MODELS},
+            "per_class": {m: analysis.per_class_metrics(yt, preds[m]) for m in TREE_MODELS},
+            "per_subject_accuracy": {
+                m: analysis.per_subject_accuracy(yt, preds[m], subj) for m in TREE_MODELS
+            },
+        }
+    res["complete"] = finished
+    res["seconds"] = sum(res["job_seconds"].values())
+    save_json(path, res)
     return res

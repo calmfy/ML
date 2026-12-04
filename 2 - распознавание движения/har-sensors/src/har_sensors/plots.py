@@ -13,7 +13,13 @@ import numpy as np  # noqa: E402
 from har_sensors.data import CLASS_NAMES  # noqa: E402
 from har_sensors.experiments import load_json  # noqa: E402
 
-MODEL_LABEL = {"logreg": "Логистическая регрессия", "knn": "kNN"}
+MODEL_LABEL = {
+    "logreg": "Логистическая регрессия",
+    "knn": "kNN",
+    "tree": "Решающее дерево",
+    "rf": "Случайный лес",
+    "hgb": "Градиентный бустинг",
+}
 COARSE_LABEL = {
     "gravity": "Гравитация",
     "angle": "Углы к g",
@@ -28,7 +34,13 @@ VARIANT_LABEL = {
     "pca": "PCA 95 %",
     "pca_whiten": "PCA 95 %\n+whitening",
 }
-COLORS = {"logreg": "#b02a22", "knn": "#3a6ea5"}
+COLORS = {
+    "logreg": "#b02a22",
+    "knn": "#3a6ea5",
+    "tree": "#8a6d3b",
+    "rf": "#3a8a5a",
+    "hgb": "#6a4c93",
+}
 
 
 def _spread(values: list[float]) -> float:
@@ -292,6 +304,105 @@ def subject_figure(out: Path, main: dict[str, Any]) -> None:
     plt.close(fig)
 
 
+def _common(main: dict[str, Any], models: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    """Число общих повторов и результаты всех пяти моделей по схемам (одни и те же seed)."""
+    from har_sensors.models import ALL_MODELS
+
+    n = min(len(models["window_repeats"]), len(main["window_repeats"]))
+    series: dict[str, Any] = {}
+    for model in ALL_MODELS:
+        src = main if model in ("logreg", "knn") else models
+        series[model] = {
+            "window": [r[model]["test_accuracy"] for r in src["window_repeats"][:n]],
+            "subject": [r[model]["test_accuracy"] for r in src["subject_repeats"][:n]],
+            "official": (main["official"] if model in ("logreg", "knn") else models["official"])[
+                model
+            ]["test_accuracy"],
+        }
+    return n, series
+
+
+def confusion_all_figure(
+    out: Path, interp: dict[str, Any], main: dict[str, Any], models: dict[str, Any]
+) -> None:
+    from har_sensors.models import ALL_MODELS
+
+    fig, axes = plt.subplots(2, 3, figsize=(15, 9.6), layout="constrained")
+    for ax, model in zip(axes.flat, ALL_MODELS, strict=False):
+        base = interp if model in ("logreg", "knn") else models["official_analysis"]
+        cm = np.array(base["confusion_normalized"][model])
+        im = ax.imshow(cm, vmin=0, vmax=1, cmap="Blues")
+        for i in range(cm.shape[0]):
+            for j in range(cm.shape[1]):
+                ax.text(
+                    j,
+                    i,
+                    f"{cm[i, j] * 100:.0f}",
+                    ha="center",
+                    va="center",
+                    fontsize=9,
+                    color="white" if cm[i, j] > 0.5 else "black",
+                )
+        ax.set_xticks(range(6), CLASS_NAMES, rotation=35, ha="right", fontsize=8)
+        ax.set_yticks(range(6), CLASS_NAMES, fontsize=8)
+        ax.set_xlabel("предсказанный класс")
+        ax.set_ylabel("истинный класс")
+        src = main if model in ("logreg", "knn") else models
+        acc = src["official"][model]["test_accuracy"]
+        ax.set_title(f"{MODEL_LABEL[model]}, accuracy = {acc * 100:.1f} %")
+    axes.flat[5].axis("off")
+    fig.colorbar(im, ax=axes.flat[5], shrink=0.7, label="доля окон класса")
+    fig.suptitle(
+        "Нормированные матрицы ошибок на отложенных испытуемых, 5 моделей "
+        "(9 человек; значения в %, строки суммируются в 100)"
+    )
+    fig.savefig(out / "fig8_confusion_all_models.png", dpi=130)
+    plt.close(fig)
+
+
+def split_comparison_all_figure(out: Path, main: dict[str, Any], models: dict[str, Any]) -> None:
+    from har_sensors.models import ALL_MODELS
+
+    n, series = _common(main, models)
+    fig, ax = plt.subplots(figsize=(11, 5.4), layout="constrained")
+    width = 0.36
+    for m, model in enumerate(ALL_MODELS):
+        for offset, key, color, label in (
+            (-width / 2, "window", "#e0a030", "случайное разбиение окон"),
+            (width / 2, "subject", "#3a8a5a", "разбиение по испытуемым"),
+        ):
+            mean, std = float(np.mean(series[model][key])), _spread(series[model][key])
+            ax.bar(
+                m + offset,
+                mean,
+                width,
+                yerr=std,
+                capsize=4,
+                color=color,
+                label=label if m == 0 else None,
+            )
+            ax.text(m + offset, mean + std + 0.004, f"{mean * 100:.1f}", ha="center", fontsize=9)
+        ax.plot(
+            m + width / 2,
+            series[model]["official"],
+            "D",
+            color="black",
+            markersize=7,
+            label="готовое разбиение 21/9 (один запуск)" if m == 0 else None,
+        )
+    ax.set_xticks(range(len(ALL_MODELS)), [MODEL_LABEL[m] for m in ALL_MODELS], fontsize=9)
+    ax.set_ylabel("accuracy на отложенных данных")
+    ax.set_ylim(0.8, 1.01)
+    ax.grid(axis="y", alpha=0.3)
+    fig.legend(loc="outside lower center", ncol=3, fontsize=9)
+    ax.set_title(
+        f"Пять моделей при двух схемах разбиения (среднее ± std по {n} повторам, "
+        "одни и те же seed)\nось Y обрезана снизу: 0.8"
+    )
+    fig.savefig(out / "fig9_models_split_comparison.png", dpi=140)
+    plt.close(fig)
+
+
 def make_all(out: Path) -> None:
     main = load_json(out / "main.json")
     interp = load_json(out / "interpret.json")
@@ -303,3 +414,8 @@ def make_all(out: Path) -> None:
     correlation_figure(out, interp)
     variants_figure(out, variants)
     subject_figure(out, main)
+    models_path = out / "models.json"
+    if models_path.exists() and load_json(models_path).get("complete"):
+        models = load_json(models_path)
+        confusion_all_figure(out, interp, main, models)
+        split_comparison_all_figure(out, main, models)

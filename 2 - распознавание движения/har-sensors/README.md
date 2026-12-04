@@ -17,11 +17,12 @@
 ## Запуск
 
     uv sync --locked
-    uv run har-sensors all --config configs/default.toml     # ~35–40 мин на 1 ядре
-    uv run har-sensors main|variants|interpret|plots         # отдельные этапы
+    uv run har-sensors all --config configs/default.toml     # ~1.5 ч на 1 ядре (этап models ~56 мин)
+    uv run har-sensors main|variants|interpret|models|plots  # отдельные этапы
+    uv run har-sensors models --max-seconds 280              # дерево/лес/бустинг порциями, с продолжением
     uv run har-sensors all --config configs/smoke.toml       # быстрая проверка (не для отчёта)
 
-Результаты: `results/main.json`, `variants.json`, `interpret.json`, `summary.json`
+Результаты: `results/main.json`, `variants.json`, `interpret.json`, `models.json`, `summary.json`
 (конфигурация, её SHA-256, версии, контрольные суммы данных), `tables.md`, `fig*.png`.
 
 ## Методика
@@ -41,7 +42,7 @@ PCA (95 % дисперсии), PCA + whitening. Вклад признаков: �
 ## Структура
 
     src/har_sensors/  data, splits, models, evaluate, analysis, experiments, plots, report, run
-    tests/            54 теста; синтетика + проверки на реальных данных (если они есть)
+    tests/            63 теста; синтетика + проверки на реальных данных (если они есть)
     configs/          default.toml (отчёт), smoke.toml (быстро)
     results/          числа, таблицы, графики
     REPORT.md         отчёт

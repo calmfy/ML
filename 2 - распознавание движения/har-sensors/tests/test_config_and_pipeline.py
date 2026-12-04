@@ -138,3 +138,47 @@ def test_changed_config_does_not_resume_stale_results(tmp_path):
     res = experiments.stage_main(other, ds, tmp_path)
     assert list(res["config"]["knn_k"]) == [3]
     assert all(r["knn"]["best_params"]["n_neighbors"] == 3 for r in res["window_repeats"])
+
+
+def test_models_stage_resumes_and_feeds_plots_and_tables(tmp_path):
+    cfg = Config(
+        n_repeats=2,
+        n_repeats_variants=1,
+        n_repeats_models=1,
+        cv_folds=3,
+        logreg_C=(1.0,),
+        knn_k=(3,),
+        variant_logreg_C=(1.0,),
+        variant_knn_k=(5,),
+        n_permutations=2,
+        n_bootstrap=3,
+        tree_max_depth=(3,),
+        tree_min_samples_leaf=(1,),
+        rf_n_estimators=5,
+        rf_max_features=(0.3,),
+        rf_min_samples_leaf=(1,),
+        hgb_learning_rate=(0.2,),
+        hgb_max_depth=(3,),
+        hgb_max_iter=3,
+        results_dir=str(tmp_path),
+    )
+    ds = make_dataset(n_train=6, n_test=3, per_class=6)
+    experiments.stage_main(cfg, ds, tmp_path)
+    experiments.stage_variants(cfg, ds, tmp_path)
+    experiments.stage_interpret(cfg, ds, tmp_path)
+    partial = experiments.stage_models(cfg, ds, tmp_path, max_seconds=0.0)  # ничего не успели
+    assert partial["complete"] is False
+    res = experiments.stage_models(cfg, ds, tmp_path)
+    assert res["complete"] is True
+    assert set(res["official"]) == {"tree", "rf", "hgb"}
+    assert len(res["subject_repeats"]) == len(res["window_repeats"]) == 1
+    # те же seed, что в main -> те же случайные люди в test
+    main = json.loads((tmp_path / "main.json").read_text(encoding="utf-8"))
+    assert res["subject_repeats"][0]["test_subjects"] == main["subject_repeats"][0]["test_subjects"]
+    again = experiments.stage_models(cfg, ds, tmp_path)
+    assert again["job_seconds"] == res["job_seconds"]  # ничего не пересчитывалось
+    plots.make_all(tmp_path)
+    report.write_tables(tmp_path)
+    for name in ("fig8_confusion_all_models", "fig9_models_split_comparison"):
+        assert (tmp_path / f"{name}.png").stat().st_size > 0
+    assert "Градиентный бустинг" in (tmp_path / "tables.md").read_text(encoding="utf-8")

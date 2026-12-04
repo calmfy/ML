@@ -6,7 +6,7 @@ from typing import Any
 import numpy as np
 
 from har_sensors.experiments import load_json
-from har_sensors.models import MODELS, VARIANTS
+from har_sensors.models import ALL_MODELS, MODELS, VARIANTS
 from har_sensors.plots import COARSE_LABEL, MODEL_LABEL, VARIANT_LABEL
 
 
@@ -273,6 +273,92 @@ def stability_table(interp: dict[str, Any]) -> str:
     )
 
 
+def _gap(win: list[dict[str, Any]], sub: list[dict[str, Any]]) -> float:
+    """Разрыв «случайные окна − новые люди» в п.п. по средним accuracy."""
+    w = np.mean([r["test_accuracy"] for r in win])
+    s = np.mean([r["test_accuracy"] for r in sub])
+    return float((w - s) * 100)
+
+
+def models_tables(main: dict[str, Any], interp: dict[str, Any], models: dict[str, Any]) -> str:
+    n = min(len(models["window_repeats"]), len(main["window_repeats"]))
+
+    def run(model: str, kind: str) -> list[dict[str, Any]]:
+        src = main if model in MODELS else models
+        return [r[model] for r in src[kind][:n]]
+
+    rows = []
+    for model in ALL_MODELS:
+        off = (main if model in MODELS else models)["official"][model]
+        win, sub = run(model, "window_repeats"), run(model, "subject_repeats")
+        rows.append(
+            [
+                MODEL_LABEL[model],
+                _pct(off["test_accuracy"]),
+                _pct(off["test_macro_f1"]),
+                _pct(off["cv_accuracy"]),
+                _ms([r["test_accuracy"] for r in sub]),
+                _ms([r["test_accuracy"] for r in win]),
+                f"{_gap(win, sub):.1f}",
+            ]
+        )
+    head = [
+        "Модель",
+        "Готовое 21/9: accuracy, %",
+        "Готовое 21/9: macro-F1, %",
+        "Готовое 21/9: CV при подборе, %",
+        f"Случайные люди (n={n}), %",
+        f"Случайные окна (n={n}), %",
+        "Разрыв окна − люди, п.п.",
+    ]
+    out = [_table(head, rows)]
+    key = {
+        "logreg": ("C",),
+        "knn": ("n_neighbors",),
+        "tree": ("max_depth", "min_samples_leaf"),
+        "rf": ("max_features", "min_samples_leaf"),
+        "hgb": ("learning_rate", "max_depth"),
+    }
+    hp = []
+    for model in ALL_MODELS:
+        src = main if model in MODELS else models
+        row = [MODEL_LABEL[model], str(src["official"][model]["best_params"])]
+        for kind in ("subject_repeats", "window_repeats"):
+            row.append(
+                "; ".join(
+                    "(" + ", ".join(str(r[model]["best_params"][k]) for k in key[model]) + ")"
+                    for r in src[kind][:n]
+                )
+            )
+        hp.append(row)
+    out.append(
+        "Выбранные гиперпараметры (порядок: "
+        + "; ".join(f"{MODEL_LABEL[m]}: {', '.join(key[m])}" for m in ALL_MODELS)
+        + "):\n\n"
+        + _table(
+            ["Модель", "Готовое 21/9", "Случайные люди по повторам", "Случайные окна по повторам"],
+            hp,
+        )
+    )
+    recall = []
+    for model in ALL_MODELS:
+        base = interp if model in MODELS else models["official_analysis"]
+        recall.append([MODEL_LABEL[model]] + [_pct(c["recall"]) for c in base["per_class"][model]])
+    names = [c["class"] for c in interp["per_class"]["logreg"]]
+    out.append("Recall по классам, готовое разбиение, %:\n\n" + _table(["Модель", *names], recall))
+    acc_main = main["official"]["per_subject_accuracy"]
+    acc_new = models["official_analysis"]["per_subject_accuracy"]
+    subs = sorted(acc_main["logreg"], key=int)
+    rows = [
+        [s] + [_pct((acc_main if m in MODELS else acc_new)[m][s]) for m in ALL_MODELS] for s in subs
+    ]
+    out.append(
+        "Accuracy по отложенным испытуемым, %:\n\n"
+        + _table(["Испытуемый", *[MODEL_LABEL[m] for m in ALL_MODELS]], rows)
+    )
+    return "\n\n".join(out)
+
+
 def write_tables(out: Path) -> None:
     main = load_json(out / "main.json")
     interp = load_json(out / "interpret.json")
@@ -290,5 +376,15 @@ def write_tables(out: Path) -> None:
         ("7. Вклад групп признаков", importance_tables(interp)),
         ("8. Сидение vs стояние", sit_stand_table(interp)),
     ]
+    models_path = out / "models.json"
+    if models_path.exists():
+        models = load_json(models_path)
+        if models.get("complete"):
+            sections.append(
+                (
+                    "9. Сравнение с деревом, случайным лесом и бустингом",
+                    models_tables(main, interp, models),
+                )
+            )
     text = "\n\n".join(f"## {title}\n\n{body}" for title, body in sections) + "\n"
     (out / "tables.md").write_text(text, encoding="utf-8")
