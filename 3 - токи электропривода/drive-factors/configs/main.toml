@@ -24,3 +24,12 @@ k_min = 2
 k_max = 25
 n_init = 20
 n_stability = 20
+
+[altcluster]
+min_samples = [10, 20, 40]
+q_min = 0.50
+q_max = 0.995
+eps_points = 40
+noise_max = 0.30
+clusters_min = 5
+linkages = ["ward", "complete", "average"]

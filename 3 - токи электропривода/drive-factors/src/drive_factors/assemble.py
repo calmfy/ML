@@ -345,6 +345,120 @@ def kmeans() -> dict[str, str]:
     }
 
 
+def alt_cluster() -> dict[str, str]:
+    chosen = read("dbscan_chosen").iloc[0]
+    pts = read("dbscan_points")
+    noise = pts.dbscan == -1
+
+    hier = read("hierarchical").set_index("k")
+    km = read("kmeans").set_index("k")
+    rows = []
+    for k in (3, 8, 11, 12, 14, 20, 25):
+        h, m = hier.loc[k], km.loc[k]
+        rows.append(
+            [
+                k,
+                f"{h.silhouette:.3f}",
+                f"{m.silhouette:.3f}",
+                f"{h.ari_state:.3f}",
+                f"{m.ari_state:.3f}",
+                f"{h.ari_block:.3f}",
+                f"{m.ari_block:.3f}",
+            ]
+        )
+    table_hier = table(
+        [
+            "k",
+            "силуэт Ward",
+            "силуэт KMeans",
+            "ARI сост. Ward",
+            "ARI сост. KMeans",
+            "ARI блок Ward",
+            "ARI блок KMeans",
+        ],
+        rows,
+    )
+    lk = read("hierarchical_linkages")
+    table_linkages = table(
+        ["связка", "силуэт", "ARI: состояния", "ARI: блоки", "кофенетическая"],
+        [
+            [
+                r.linkage,
+                f"{r.silhouette:.3f}",
+                f"{r.ari_state:.3f}",
+                f"{r.ari_block:.3f}",
+                f"{r.cophenetic:.3f}",
+            ]
+            for r in lk.itertuples()
+        ],
+    )
+    share = pts.assign(n=noise).groupby("state").n.mean().sort_index()
+    table_noise = table(
+        ["состояние", "строк", "доля шума"],
+        [[int(s), int((noise & (pts.state == s)).sum()), f"{100 * v:.0f} %"] for s, v in share.items()],
+    )
+    pairwise = read("consensus_pairwise")
+    table_pairwise = table(
+        ["модель 1", "модель 2", "ARI", "NMI"],
+        [[r.first, r.second, f"{r.ari:.3f}", f"{r.nmi:.3f}"] for r in pairwise.itertuples()],
+    )
+    summary = read("consensus_summary").iloc[0]
+    groups = read("consensus_groups")
+    covered = int(groups["size"].sum())
+    labels = read("consensus_labels")
+    states = read("consensus_states")
+    united = ", ".join(
+        f"{int(r.state)}: {100 * r.share_united_all3:.0f} %" for r in states.itertuples()
+    )
+    pure = groups[groups.share_top_state == 1.0]
+    pure_text = (
+        f"{len(pure)} групп по {pure['size'].min()}–{pure['size'].max()} строк"
+        f" (состояния {', '.join(map(str, sorted(pure.top_state.unique())))})"
+        if len(pure)
+        else "нет"
+    )
+    big = groups.sort_values("size", ascending=False).head(10)
+    table_groups = table(
+        ["группа", "размер", "топ-состояние", "его доля", "топ-блок", "его доля"],
+        [
+            [
+                int(r.group),
+                int(r.size),
+                int(r.top_state),
+                f"{100 * r.share_top_state:.0f} %",
+                int(r.top_block),
+                f"{100 * r.share_top_block:.0f} %",
+            ]
+            for r in big.itertuples()
+        ],
+    )
+    return {
+        "dbscan_min_samples": str(int(chosen.min_samples)),
+        "dbscan_eps": f"{chosen.eps:.2f}",
+        "dbscan_q": f"{100 * chosen.q_eps:.0f}-й",
+        "dbscan_clusters": str(int(chosen.n_clusters)),
+        "dbscan_noise": f"{chosen.noise_share:.0%}",
+        "dbscan_silhouette": f"{chosen.silhouette:.3f}",
+        "dbscan_ari_state": f"{chosen.ari_state:.3f}",
+        "dbscan_ari_block": f"{chosen.ari_block:.3f}",
+        "noise_z": f"{pts.z_extreme[noise].mean():.1f}",
+        "core_z": f"{pts.z_extreme[~noise].mean():.1f}",
+        "noise_dist": f"{pts.dist_nearest_nonnoise[noise].mean():.1f}",
+        "table_noise_state": table_noise,
+        "noise_state11": f"{100 * share[11]:.0f} %",
+        "noise_state7": f"{100 * share[7]:.0f} %",
+        "table_hier": table_hier,
+        "table_linkages": table_linkages,
+        "table_pairwise": table_pairwise,
+        "share_pairs_all3": f"{summary.share_pairs_all3:.1%}",
+        "n_groups": str(len(groups)),
+        "n_groups_covered": str(covered),
+        "united_states": united,
+        "pure_groups": pure_text,
+        "table_groups": table_groups,
+    }
+
+
 def values() -> dict[str, str]:
     corr = np.load(RES / "correlation.npy")
     return {
@@ -365,6 +479,7 @@ def values() -> dict[str, str]:
         **block_errors(),
         **factor_analysis(),
         **kmeans(),
+        **alt_cluster(),
     }
 
 

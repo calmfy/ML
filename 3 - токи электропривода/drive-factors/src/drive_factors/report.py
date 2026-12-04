@@ -353,6 +353,135 @@ def clustering():
     save(fig, "15_kmeans.png")
 
 
+def alt_clustering():
+    """DBSCAN, иерархическая кластеризация и согласие моделей (post hoc)."""
+    scan = read("dbscan_scan")
+    kd = read("dbscan_kdist")
+    pts = read("dbscan_points")
+    chosen = read("dbscan_chosen").iloc[0]
+    m = int(chosen.min_samples)
+
+    fig, axes = plt.subplots(1, 3, figsize=(13, 3.9), layout="constrained")
+    axes[0].plot(kd.frac, kd[f"m{m}"], color=BLUE, linewidth=1.2)
+    axes[0].axhline(chosen.eps, color=ORANGE, linestyle="--", linewidth=1,
+                    label=f"выбранный eps = {chosen.eps:.2f}")
+    axes[0].set(xlabel="доля точек", ylabel=f"{m}-е расстояние до соседа",
+                title="Кривая k-distance (min_samples = 10/20/40)")
+    axes[0].legend(loc="upper left")
+    for ms, color in zip((10, 20, 40), [BLUE, ORANGE, AQUA], strict=True):
+        s = scan[scan.min_samples == ms]
+        axes[1].plot(s.eps, s.noise_share, color=color, linewidth=1.2,
+                     label=f"шум, m = {ms}")
+    axes[1].plot(s.eps, s.n_clusters / 25, color=GREY, linestyle=":",
+                 linewidth=1.2, label="число кластеров / 25, m = 10")
+    axes[1].axvline(chosen.eps, color=ORANGE, linestyle="--", linewidth=1)
+    axes[1].set(xlabel="eps", ylabel="доля шума", title="Сканирование eps")
+    axes[1].legend(loc="center right")
+    s = scan[(scan.min_samples == m) & scan.silhouette.notna()]
+    axes[2].plot(s.eps, s.silhouette, color=BLUE, marker="o", markersize=3,
+                 label="силуэт (не-шум)")
+    axes[2].plot(s.eps, s.ari_state, color=ORANGE, marker="s", markersize=3,
+                 label="ARI: состояния")
+    axes[2].plot(s.eps, s.ari_block, color=AQUA, marker="^", markersize=3,
+                 label="ARI: блоки")
+    axes[2].axvline(chosen.eps, color=ORANGE, linestyle="--", linewidth=1)
+    axes[2].set(xlabel="eps", title=f"min_samples = {m}", ylim=(-0.02, 0.4))
+    axes[2].legend(loc="upper right")
+    fig.suptitle("DBSCAN после PCA 95 %: шум растёт быстрее, чем число кластеров")
+    save(fig, "16_dbscan.png")
+
+    # Шум на плоскости PC1–PC2 и его состав.
+    noise = pts.dbscan == -1
+    fig, axes = plt.subplots(1, 2, figsize=(12.5, 4.6), layout="constrained")
+    axes[0].scatter(pts.pc1[~noise], pts.pc2[~noise], s=10, color="#c9c9c9",
+                    linewidth=0, label="кластеры")
+    axes[0].scatter(pts.pc1[noise], pts.pc2[noise], s=14, color="#ec4647",
+                    marker="x", linewidth=0.8, label="шум")
+    axes[0].set(xlabel="PC1", ylabel="PC2",
+                title=f"Шум DBSCAN: {noise.sum()} из {len(pts)} точек")
+    axes[0].legend(loc="upper right")
+    share = pts.assign(n=noise).groupby("state").n.mean()
+    axes[1].bar(share.index, 100 * share, color=BLUE)
+    axes[1].set(xlabel="состояние", ylabel="доля шума, %",
+                title="Доля шума по состояниям")
+    fig.suptitle("Что оказалось шумом: редкие условия и хорошо отделяемые состояния")
+    save(fig, "17_dbscan_noise.png")
+
+    hier = read("hierarchical")
+    km = read("kmeans").set_index("k")
+    lk = read("hierarchical_linkages")
+    fig, axes = plt.subplots(1, 3, figsize=(13, 3.9), layout="constrained")
+    axes[0].plot(hier.k, hier.silhouette, color=BLUE, marker="o", markersize=3,
+                 label="Ward")
+    axes[0].plot(km.index, km.silhouette, color=ORANGE, linestyle="--",
+                 linewidth=1, label="KMeans (для сравнения)")
+    axes[0].set(title="Силуэт", ylim=(0.1, 0.25))
+    axes[0].legend()
+    axes[1].plot(hier.k, hier.ari_state, color=BLUE, marker="o", markersize=3,
+                 label="состояния")
+    axes[1].plot(hier.k, hier.ari_block, color=ORANGE, marker="s", markersize=3,
+                 label="блоки")
+    axes[1].set(title="ARI разметки Ward", ylim=(-0.02, 0.6))
+    axes[1].legend()
+    x = np.arange(len(lk))
+    axes[2].bar(x - 0.2, lk.silhouette, 0.36, color=BLUE, label="силуэт")
+    axes[2].bar(x + 0.2, lk.ari_state, 0.36, color=ORANGE, label="ARI: состояния")
+    axes[2].set_xticks(x, lk.linkage)
+    axes[2].set_xlabel("связка (k = 11)")
+    for i, r in enumerate(lk.itertuples()):
+        axes[2].text(i + 0.2, r.ari_state + 0.004, f"коф. {r.cophenetic:.2f}",
+                     ha="center", fontsize=7)
+    axes[2].set(title="Связки; подписи — кофенетическая корреляция", ylim=(0, 0.28))
+    axes[2].legend()
+    for ax in axes[:2]:
+        ax.set_xlabel("число кластеров k")
+        ax.axvline(11, color=GREY, linestyle=":", linewidth=1)
+    save(fig, "18_hierarchical.png")
+
+    labels = read("consensus_labels")
+    states_agr = read("consensus_states")
+    groups = read("consensus_groups")
+    pairwise = read("consensus_pairwise")
+    fig, axes = plt.subplots(1, 3, figsize=(13, 3.9), layout="constrained")
+    big = groups[groups["size"] >= 10].sort_values("size", ascending=False)
+    cmap = LinearSegmentedColormap.from_list(
+        "grp", ["#d0d0d0"] + HUES[: max(2, len(big))]
+    )
+    color_of = dict(zip(big["group"], range(1, len(big) + 1), strict=True))
+    color_id = labels.consensus_group.map(color_of).fillna(0)
+    axes[0].scatter(labels.pc1, labels.pc2, s=10, c=color_id, cmap=cmap,
+                    vmin=0, vmax=len(big), linewidth=0)
+    axes[0].set(xlabel="PC1", ylabel="PC2",
+                title=f"Группы согласия ({len(big)} крупных; «+» — чистые)")
+    pure = big[big.share_top_state == 1.0]
+    for r in pure.itertuples():
+        part = labels[labels.consensus_group == r.group]
+        axes[0].scatter(part.pc1.mean(), part.pc2.mean(), marker="+", s=90,
+                        color="black", linewidth=1.2)
+    axes[1].bar(states_agr.state, 100 * states_agr.share_united_all3, color=BLUE)
+    axes[1].axhline(100 * states_agr.share_united_all3.mean(), color=GREY,
+                    linestyle="--", linewidth=1)
+    axes[1].set(xlabel="состояние", ylabel="%",
+                title="Доля пар состояния, объединённых всеми тремя моделями")
+    names = ["kmeans", "dbscan", "ward"]
+    M = np.eye(3)
+    for r in pairwise.itertuples():
+        i, j = names.index(r.first), names.index(r.second)
+        M[i, j] = M[j, i] = r.ari
+    axes[2].grid(False)
+    im = axes[2].imshow(M, cmap=SEQUENTIAL, vmin=0, vmax=1)
+    axes[2].set_xticks(range(3), names)
+    axes[2].set_yticks(range(3), names)
+    for i in range(3):
+        for j in range(3):
+            axes[2].text(j, i, f"{M[i, j]:.2f}", ha="center", va="center",
+                         color="white" if M[i, j] > 0.5 else "black")
+    axes[2].set_title("ARI между разметками (не-шум)")
+    fig.colorbar(im, ax=axes[2], shrink=0.8, label="ARI")
+    fig.suptitle("Согласие KMeans (k = 11), DBSCAN и Ward (k = 11)")
+    save(fig, "19_consensus.png")
+
+
 def main():
     FIG.mkdir(parents=True, exist_ok=True)
     cfg = load_config(ROOT / "configs" / "main.toml")
@@ -367,6 +496,7 @@ def main():
     confusion()
     factor_analysis()
     clustering()
+    alt_clustering()
     print(f"Готово: {FIG}")
 
 

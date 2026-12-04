@@ -8,7 +8,14 @@ import tomllib
 from importlib.metadata import version
 from pathlib import Path
 
-from drive_factors import data, embed_stage, extra_stage, fa_stage, pca_stage
+from drive_factors import (
+    alt_cluster_stage,
+    data,
+    embed_stage,
+    extra_stage,
+    fa_stage,
+    pca_stage,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 STAGES = {
@@ -16,6 +23,7 @@ STAGES = {
     "fa": fa_stage.run,
     "embed": embed_stage.run,
     "extra": extra_stage.run,
+    "altcluster": alt_cluster_stage.run,
 }
 LIMITS = {"pca": 8000, "n_fa": 2000, "n_tsne": 1000, "n_cluster": 1200}
 
