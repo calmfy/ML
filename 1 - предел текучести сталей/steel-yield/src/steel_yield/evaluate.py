@@ -7,7 +7,12 @@ import pandas as pd
 from joblib import Parallel, delayed
 from sklearn.base import clone
 from sklearn.exceptions import ConvergenceWarning
-from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
+from sklearn.metrics import (
+    mean_absolute_error,
+    mean_absolute_percentage_error,
+    r2_score,
+    root_mean_squared_error,
+)
 from sklearn.model_selection import GridSearchCV, KFold
 
 from steel_yield.models import Spec
@@ -16,6 +21,7 @@ SCORING = {
     "mse": "neg_mean_squared_error",
     "rmse": "neg_root_mean_squared_error",
     "mae": "neg_mean_absolute_error",
+    "mape": "neg_mean_absolute_percentage_error",
     "r2": "r2",
 }
 
@@ -24,6 +30,7 @@ def metrics(y, pred) -> dict:
     return {
         "mae": mean_absolute_error(y, pred),
         "rmse": root_mean_squared_error(y, pred),
+        "mape": 100 * mean_absolute_percentage_error(y, pred),  # в процентах
         "r2": r2_score(y, pred),
     }
 
@@ -54,8 +61,10 @@ def evaluate_split(spec: Spec, X, y, train, test, inner_splits: int, seed: int):
     row = {"n_convergence_warnings": row_warnings}
     for k, v in metrics(y.iloc[train], pred_train).items():
         row[f"train_{k}"] = v
-    for k in ("mae", "rmse", "r2"):
+    for k in ("mae", "rmse", "mape", "r2"):
         value = search.cv_results_[f"mean_test_{k}"][best]
+        if k == "mape":
+            value *= 100
         row[f"cv_{k}"] = value if k == "r2" else -value
     for k, v in metrics(y.iloc[test], pred_test).items():
         row[f"test_{k}"] = v

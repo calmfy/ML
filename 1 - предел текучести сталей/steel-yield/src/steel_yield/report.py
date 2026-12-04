@@ -66,9 +66,13 @@ def metric_tables(res: Path, labels) -> str:
             s = d[d.model == m]
             row = {"Модель": labels[m]}
             for part, name in (("train", "обуч."), ("cv", "CV"), ("test", "тест")):
-                for k, short in (("mae", "MAE"), ("rmse", "RMSE"), ("r2", "R²")):
+                for k, short in (
+                    ("mae", "MAE"), ("rmse", "RMSE"), ("mape", "MAPE, %"), ("r2", "R²")
+                ):  # fmt: skip
                     v = s[f"{part}_{k}"].mean()
-                    row[f"{short} {name}"] = f"{v:.2f}" if k == "r2" else f"{v:.0f}"
+                    row[f"{short} {name}"] = (
+                        f"{v:.2f}" if k == "r2" else f"{v:.1f}" if k == "mape" else f"{v:.0f}"
+                    )
             if m == "poly_ridge" and stem == "nested_cv_folds":
                 row["RMSE тест"] += "*"
                 row["R² тест"] += "*"

@@ -58,13 +58,56 @@ def metrics(stem: str) -> str:
     for m, label in LABELS.items():
         s = d[d.model == m]
         row = {"Модель": label}
-        for part, name in (("train", "обучение"), ("cv", "CV"), ("test", "тест")):
-            mae, rmse, r2 = (s[f"{part}_{k}"].mean() for k in ("mae", "rmse", "r2"))
-            row[f"{name}: MAE / RMSE / R²"] = f"{mae:.0f} / {rmse:.0f} / {r2:.2f}"
+        for part, name in (("train", "обучение"), ("cv", "валидация"), ("test", "тест")):
+            mae, rmse, mape, r2 = (
+                s[f"{part}_{k}"].mean() for k in ("mae", "rmse", "mape", "r2")
+            )
+            row[f"{name}: MAE / RMSE / MAPE, % / R²"] = (
+                f"{mae:.0f} / {rmse:.0f} / {mape:.1f} / {r2:.2f}"
+            )
         if stem == "nested_cv_folds":
             row["тест: медиана RMSE"] = f"{s.test_rmse.median():.0f}"
         rows.append(row)
     return table(rows)
+
+
+def selection_table(stem: str) -> str:
+    """Модели по возрастанию ошибки валидации; тест смотрится только у выбранной."""
+    d = read(stem)
+    rank = d.groupby("model").cv_rmse.mean().sort_values()
+    rows = []
+    for place, (m, cv_rmse) in enumerate(rank.items(), 1):
+        s = d[d.model == m]
+        rows.append(
+            {
+                "Место": place,
+                "Модель": LABELS[m] + (" **(выбрана)**" if place == 1 else ""),
+                "валидация: RMSE": f"{cv_rmse:.0f}",
+                "валидация: MAE": f"{s.cv_mae.mean():.0f}",
+                "валидация: MAPE, %": f"{s.cv_mape.mean():.1f}",
+            }
+        )
+    best = d[d.model == rank.index[0]]
+    rows.append({"Место": "", "Модель": "", "валидация: RMSE": "", "валидация: MAE": "",
+                 "валидация: MAPE, %": ""})  # fmt: skip
+    text = md_table(pd.DataFrame(rows[:-1]))
+    cols = ("test_mae", "test_rmse", "test_mape", "test_r2")
+    worst = best.test_rmse.idxmax()
+    final = [
+        {"Статистика по разбиениям": "среднее", **{
+            k: f"{best[k].mean():.2f}" if k == "test_r2" else f"{best[k].mean():.1f}"
+            for k in cols}},
+        {"Статистика по разбиениям": "медиана", **{
+            k: f"{best[k].median():.2f}" if k == "test_r2" else f"{best[k].median():.1f}"
+            for k in cols}},
+        {"Статистика по разбиениям": "среднее без одного худшего разбиения",
+         **{k: f"{best.drop(worst)[k].mean():.1f}" for k in cols[:3]} | {"test_r2": "—"}},
+    ]  # fmt: skip
+    final = pd.DataFrame(final).rename(
+        columns={"test_mae": "MAE", "test_rmse": "RMSE", "test_mape": "MAPE, %",
+                 "test_r2": "R²"}
+    )  # fmt: skip
+    return text + "\nТест выбранной модели:\n\n" + md_table(final)
 
 
 def coefficient_cell(coef: pd.DataFrame, model: str, feature: str) -> str:
@@ -213,6 +256,8 @@ def main():
         **data_tables(),
         "nested": metrics("nested_cv_folds"),
         "official": metrics("matbench_folds"),
+        "select_nested": selection_table("nested_cv_folds"),
+        "select_official": selection_table("matbench_folds"),
         "pairs": md_table(paired_differences(RES, LABELS)),
         "diag": diagnostics_section(),
         "hyp": hypothesis_table(),
